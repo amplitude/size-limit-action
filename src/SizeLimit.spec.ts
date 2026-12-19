@@ -1,6 +1,9 @@
 import SizeLimit from "./SizeLimit";
 
 describe("SizeLimit", () => {
+  const down = " ${\\color{limegreen}⬇️}$ ";
+  const up = " ${\\color{orangered}⬆️}$ ";
+
   test("should parse size-limit output", () => {
     const limit = new SizeLimit();
     const output = JSON.stringify([
@@ -42,6 +45,31 @@ describe("SizeLimit", () => {
     });
   });
 
+  test("omits the load column for size-only JSON", () => {
+    const limit = new SizeLimit();
+    const results = limit.parseResults('[{"name":"app","size":1024}]');
+    expect(limit.formatResults(results, results)).toEqual([
+      ["Bundle", "Gzip Size"],
+      ["app", "`1 KB` -> `1 KB` (0%)"]
+    ]);
+  });
+
+  test("shows only available load times and comparisons in mixed results", () => {
+    const limit = new SizeLimit();
+    const base = limit.parseResults(
+      '[{"name":"app","size":1024},{"name":"lib","size":1024,"loading":0.1}]'
+    );
+    const current = limit.parseResults(
+      '[{"name":"app","size":1024,"loading":0},{"name":"lib","size":1024,"loading":0.1},{"name":"other","size":1024}]'
+    );
+    expect(limit.formatResults(base, current).map(row => row[2])).toEqual([
+      "3G Load Time",
+      "0 ms",
+      "100 ms (0%)",
+      "—"
+    ]);
+  });
+
   test("should format size-limit results", () => {
     const limit = new SizeLimit();
     const base = {
@@ -67,9 +95,9 @@ describe("SizeLimit", () => {
       SizeLimit.TIME_RESULTS_HEADER,
       [
         "dist/index.js",
-        "98.53 KB (-9.02% 🔽)",
-        "2.6 s (+18.47% 🔺)",
-        "203 ms (+97.94% 🔺)",
+        `98.53 KB (${down}-9.02%)`,
+        `2.6 s (${up}18.47%)`,
+        `203 ms (${up}97.94%)`,
         "2.8 s"
       ]
     ]);
@@ -91,8 +119,8 @@ describe("SizeLimit", () => {
     };
 
     expect(limit.formatResults(base, current)).toEqual([
-      SizeLimit.SIZE_RESULTS_HEADER,
-      ["dist/index.js", "98.53 KB (-9.02% 🔽)"]
+      ["Bundle", "Gzip Size"],
+      ["dist/index.js", `\`108.29 KB\` -> \`98.53 KB\` (${down}-9.02%)`]
     ]);
   });
 
@@ -116,9 +144,9 @@ describe("SizeLimit", () => {
     };
 
     expect(limit.formatResults(base, current)).toEqual([
-      SizeLimit.SIZE_RESULTS_HEADER,
-      ["dist/index.js", "98.53 KB (-9.02% 🔽)"],
-      ["dist/new.js", "98.53 KB (+100% 🔺)"]
+      ["Bundle", "Gzip Size"],
+      ["dist/index.js", `\`108.29 KB\` -> \`98.53 KB\` (${down}-9.02%)`],
+      ["dist/new.js", `\`0 B\` -> \`98.53 KB\` (${up}100%)`]
     ]);
   });
 
@@ -138,9 +166,9 @@ describe("SizeLimit", () => {
     };
 
     expect(limit.formatResults(base, current)).toEqual([
-      SizeLimit.SIZE_RESULTS_HEADER,
-      ["dist/index.js", "0 B (-100% 🔽)"],
-      ["dist/new.js", "98.53 KB (+100% 🔺)"]
+      ["Bundle", "Gzip Size"],
+      ["dist/index.js", `\`108.29 KB\` -> \`0 B\` (${down}-100%)`],
+      ["dist/new.js", `\`0 B\` -> \`98.53 KB\` (${up}100%)`]
     ]);
   });
 });

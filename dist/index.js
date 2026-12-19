@@ -30811,10 +30811,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const bytes_1 = __importDefault(__nccwpck_require__(6966));
 const EmptyResult = {
     name: "-",
-    size: 0,
-    running: 0,
-    loading: 0,
-    total: 0
+    size: 0
 };
 function color(color, input) {
     return " ${\\color{" + color + "}" + input + "}$ ";
@@ -30848,23 +30845,31 @@ class SizeLimit {
     formatLine(value, change) {
         return `${value} (${change})`;
     }
-    formatSizeResult(name, base, current) {
+    formatTimeChange(base, current) {
+        if (current === undefined)
+            return "—";
+        const value = this.formatTime(current);
+        return base === undefined
+            ? value
+            : this.formatLine(value, this.formatChange(base, current));
+    }
+    formatSizeResult(name, base, current, showLoading) {
         const was = this.formatBytes(base.size);
         const now = this.formatBytes(current.size);
         const change = this.formatChange(base.size, current.size);
-        return [
-            name,
-            `\`${was}\` -> \`${now}\` (${change})`,
-            this.formatLine(this.formatTime(current.loading), this.formatChange(base.loading, current.loading))
-        ];
+        const row = [name, `\`${was}\` -> \`${now}\` (${change})`];
+        if (showLoading) {
+            row.push(this.formatTimeChange(base.loading, current.loading));
+        }
+        return row;
     }
     formatTimeResult(name, base, current) {
         return [
             name,
             this.formatLine(this.formatBytes(current.size), this.formatChange(base.size, current.size)),
-            this.formatLine(this.formatTime(current.loading), this.formatChange(base.loading, current.loading)),
-            this.formatLine(this.formatTime(current.running), this.formatChange(base.running, current.running)),
-            this.formatTime(current.total)
+            this.formatTimeChange(base.loading, current.loading),
+            this.formatTimeChange(base.running, current.running),
+            current.total === undefined ? "—" : this.formatTime(current.total)
         ];
     }
     parseResults(output) {
@@ -30872,37 +30877,39 @@ class SizeLimit {
         const end = output.lastIndexOf("]");
         const results = JSON.parse(output.slice(begin, end + 1));
         return results.reduce((current, result) => {
-            let time = {};
-            if (result.loading !== undefined && result.running !== undefined) {
-                const loading = +result.loading;
-                const running = +result.running;
-                time = {
-                    running,
-                    loading,
-                    total: loading + running
-                };
+            const entry = { name: result.name, size: +result.size };
+            if (result.loading != null && Number.isFinite(+result.loading)) {
+                entry.loading = +result.loading;
+                if (result.running != null && Number.isFinite(+result.running)) {
+                    entry.running = +result.running;
+                    entry.total = entry.loading + entry.running;
+                }
             }
-            return Object.assign(Object.assign({}, current), { [result.name]: Object.assign({ name: result.name, size: +result.size, loading: +result.loading }, time) });
+            return Object.assign(Object.assign({}, current), { [entry.name]: entry });
         }, {});
     }
     formatResults(base, current) {
         const names = [...new Set([...Object.keys(base), ...Object.keys(current)])];
-        const isSize = names.some((name) => current[name] && current[name].total === undefined);
-        const header = isSize
-            ? SizeLimit.SIZE_RESULTS_HEADER
-            : SizeLimit.TIME_RESULTS_HEADER;
+        const results = Object.values(current);
+        const fullTiming = results.length > 0 && results.every(result => result.total !== undefined);
+        const showLoading = results.some(result => result.loading != null);
+        const header = fullTiming
+            ? SizeLimit.TIME_RESULTS_HEADER
+            : showLoading
+                ? [...SizeLimit.SIZE_RESULTS_HEADER, "3G Load Time"]
+                : SizeLimit.SIZE_RESULTS_HEADER;
         const fields = names.map((name) => {
             const baseResult = base[name] || EmptyResult;
             const currentResult = current[name] || EmptyResult;
-            if (isSize) {
-                return this.formatSizeResult(name, baseResult, currentResult);
+            if (!fullTiming) {
+                return this.formatSizeResult(name, baseResult, currentResult, showLoading);
             }
             return this.formatTimeResult(name, baseResult, currentResult);
         });
         return [header, ...fields];
     }
 }
-SizeLimit.SIZE_RESULTS_HEADER = ["Bundle", "Gzip Size", "3G Load Time"];
+SizeLimit.SIZE_RESULTS_HEADER = ["Bundle", "Gzip Size"];
 SizeLimit.TIME_RESULTS_HEADER = [
     "Path",
     "Size",
